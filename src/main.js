@@ -6,9 +6,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { createTextures } from './textures.js';
-import { createTerrain, getTerrainHeight, ISLAND_RADIUS } from './world/terrain.js';
+import { createTerrain, getTerrainHeight, ISLAND_RADIUS, POND_CENTER, POND_RX, POND_RZ, ICE_LEVEL } from './world/terrain.js';
 import { createVillage } from './world/houses.js';
 import { createProps } from './world/props.js';
+import { createKitties } from './world/kitties.js';
 import { createAtmosphere } from './world/effects.js';
 import { createMusicBox } from './audio.js';
 import { GIFTS } from './gifts.js';
@@ -105,18 +106,23 @@ function bootstrap() {
   const musicBox = createMusicBox();
   let atmosphere = null;
   let props = null;
+  let kitties = null;
 
   const ui = initUI(GIFTS, {
     onGiftClose: (idx) => {
       if (idx >= 0) props?.closeGift?.(idx);
+      kitties?.releaseGather?.();
     },
     onGiftChange: (nextIdx, prevIdx) => {
       if (prevIdx >= 0 && prevIdx !== nextIdx) props?.closeGift?.(prevIdx);
       const gift = GIFTS[nextIdx];
       const pos = props?.openGift?.(nextIdx);
       musicBox.playChime();
-      if (pos && atmosphere?.spawnGiftBurst) {
-        atmosphere.spawnGiftBurst(pos, gift?.accent || '#f6d38a');
+      if (pos) {
+        if (atmosphere?.spawnGiftBurst) {
+          atmosphere.spawnGiftBurst(pos, gift?.accent || '#f6d38a');
+        }
+        kitties?.gatherAt?.(pos);
       }
     }
   });
@@ -216,6 +222,14 @@ function bootstrap() {
   props = createProps(textures, getTerrainHeight, { isMobile });
   scene.add(props.group);
 
+  kitties = createKitties(
+    textures,
+    getTerrainHeight,
+    { POND_CENTER, POND_RX, POND_RZ, ICE_LEVEL },
+    { isMobile }
+  );
+  scene.add(kitties.group);
+
   atmosphere = createAtmosphere(scene, textures, { isMobile });
   scene.add(atmosphere.group);
   atmosphere.setChimneys(village.chimneys || []);
@@ -296,8 +310,11 @@ function bootstrap() {
 
     musicBox.playChime();
     const worldPos = props?.openGift?.(safeIdx);
-    if (worldPos && atmosphere?.spawnGiftBurst) {
-      atmosphere.spawnGiftBurst(worldPos, gift?.accent || '#f6d38a');
+    if (worldPos) {
+      if (atmosphere?.spawnGiftBurst) {
+        atmosphere.spawnGiftBurst(worldPos, gift?.accent || '#f6d38a');
+      }
+      kitties?.gatherAt?.(worldPos);
     }
     ui.hideGiftHint();
 
@@ -503,6 +520,7 @@ function bootstrap() {
     terrain.update?.(elapsed, dt);
     village.update?.(elapsed, dt);
     props.update?.(elapsed, dt);
+    kitties.update?.(elapsed, dt);
     atmosphere.update?.(elapsed, dt);
 
     renderFrame();
@@ -523,6 +541,23 @@ function bootstrap() {
     },
     getGiftCount() {
       return props?.giftCount ?? GIFTS.length;
+    },
+    gatherKittiesAtGift(index = 0, immediate = false) {
+      const pos = props?.getGiftWorldPos?.(index);
+      if (!pos || !kitties) return null;
+      if (immediate) {
+        kitties.forceGatherAt?.(pos);
+      } else {
+        kitties.gatherAt?.(pos);
+      }
+      renderFrame();
+      return kitties.getStates?.() || [];
+    },
+    releaseKitties() {
+      kitties?.releaseGather?.();
+    },
+    getKittyStates() {
+      return kitties?.getStates?.() || [];
     },
     getGiftScreenPositions() {
       const list = props?.getAllGiftWorldPositions?.() || [];
