@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#091124" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Интерактивная 3D новогодняя открытка на 2027 год для Ксюши: заснеженная деревня, северное сияние, ёлка и подарки с тёплыми пожеланиями." />
+
+  <title>С Новым 2027 Годом, Ксюша! ✨</title>
+
+  <!-- Open Graph / Мессенджеры (Telegram, WhatsApp) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ru_RU" />
+  <meta property="og:title" content="С Новым 2027 Годом, Ксюша! ✨" />
+  <meta property="og:description" content="Маленький зимний 3D-мир с подарками под ёлкой, тёплыми пожеланиями и северным сиянием — специально для Ксюши." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="С Новым 2027 Годом, Ксюша! ✨" />
+  <meta name="twitter:description" content="Интерактивная 3D новогодняя открытка с заснеженной деревней и подарками для Ксюши." />
+
+  <!-- Inline SVG snowflake favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23091124'/%3E%3Cg stroke='%23f6d38a' stroke-width='3' stroke-linecap='round' fill='none'%3E%3Cline x1='32' y1='10' x2='32' y2='54'/%3E%3Cline x1='13' y1='21' x2='51' y2='43'/%3E%3Cline x1='51' y1='21' x2='13' y2='43'/%3E%3Cpolyline points='26,16 32,21 38,16'/%3E%3Cpolyline points='26,48 32,43 38,48'/%3E%3Cpolyline points='16,29 22,26 21,19'/%3E%3Cpolyline points='48,35 42,38 43,45'/%3E%3Cpolyline points='43,19 42,26 48,29'/%3E%3Cpolyline points='21,45 22,38 16,35'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='3' fill='%23fff6df'/%3E%3C/svg%3E" />
+
+  <!-- Google Fonts with Cyrillic support -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene-canvas" aria-label="3D новогодняя открытка для Ксюши"></canvas>
+
+  <!-- Загрузка -->
+  <div id="loader" class="loader" role="status" aria-live="polite">
+    <div class="loader__snowflake" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <line x1="32" y1="6" x2="32" y2="58" />
+        <line x1="9.5" y1="19" x2="54.5" y2="45" />
+        <line x1="54.5" y1="19" x2="9.5" y2="45" />
+        <polyline points="25,13 32,20 39,13" />
+        <polyline points="25,51 32,44 39,51" />
+        <polyline points="12.5,27 21,24.5 19.5,16" />
+        <polyline points="51.5,37 43,39.5 44.5,48" />
+        <polyline points="44.5,16 43,24.5 51.5,27" />
+        <polyline points="19.5,48 21,39.5 12.5,37" />
+        <circle cx="32" cy="32" r="3.2" fill="currentColor" stroke="none" />
+      </svg>
+    </div>
+    <p class="loader__text">Загружаем зимнюю сказку…</p>
+  </div>
+
+  <!-- Мини-бейдж в левом верхнем углу -->
+  <div id="corner-badge" class="corner-badge is-visible" aria-label="2027 год, Для Ксюши">
+    <span class="corner-badge__year">2027</span>
+    <span class="corner-badge__sep" aria-hidden="true"></span>
+    <span id="badge-label" class="corner-badge__label">Для Ксюши</span>
+  </div>
+
+  <!-- Деликатная подсказка внизу по центру -->
+  <div id="gift-hint" class="gift-hint" aria-live="polite">
+    Нажми на подарок под ёлкой ✨
+  </div>
+
+  <!-- Модальное окно раскрытого подарка -->
+  <div id="gift-modal" class="gift-modal" role="dialog" aria-modal="true" aria-labelledby="gift-title" aria-hidden="true">
+    <div id="gift-backdrop" class="gift-backdrop"></div>
+    <article class="gift-sheet">
+      <div class="gift-sheet__glow" aria-hidden="true"></div>
+
+      <button id="btn-gift-close" type="button" class="gift-close" aria-label="Закрыть подарок">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+
+      <div class="gift-scroll">
+        <header class="gift-header">
+          <div id="gift-badge" class="gift-badge">✦ Подарок №1 ✦</div>
+        </header>
+
+        <figure class="gift-photo-wrap">
+          <div class="gift-photo-frame">
+            <img id="gift-image" class="gift-image is-hidden" alt="Подарок для Ксюши" />
+            <div id="gift-image-placeholder" class="gift-image-placeholder">
+              <svg class="gift-placeholder-icon" viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                <line x1="32" y1="8" x2="32" y2="56" />
+                <line x1="11.2" y1="20" x2="52.8" y2="44" />
+                <line x1="52.8" y1="20" x2="11.2" y2="44" />
+                <polyline points="26,14 32,20 38,14" />
+                <polyline points="26,50 32,44 38,50" />
+                <polyline points="14,27.5 22,25 20.5,17" />
+                <polyline points="50,36.5 42,39 43.5,47" />
+                <polyline points="43.5,17 42,25 50,27.5" />
+                <polyline points="20.5,47 22,39 14,36.5" />
+                <circle cx="32" cy="32" r="2.8" fill="currentColor" stroke="none" />
+              </svg>
+              <span class="gift-placeholder-text">Добавь фото в src/gifts.js</span>
+            </div>
+          </div>
+          <figcaption id="gift-caption" class="gift-caption"></figcaption>
+        </figure>
+
+        <h2 id="gift-title" class="gift-title">С Новым Годом, Ксюша!</h2>
+        <div id="gift-text" class="gift-text"></div>
+
+        <footer class="gift-footer">
+          <button id="btn-gift-prev" type="button" class="gift-nav-btn" aria-label="Предыдущий подарок">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
+
+          <span id="gift-progress" class="gift-progress">Открыто 1 из 3</span>
+
+          <button id="btn-gift-next" type="button" class="gift-nav-btn" aria-label="Следующий подарок">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        </footer>
+      </div>
+    </article>
+  </div>
+
+  <!-- Запасной экран, если WebGL недоступен -->
+  <div id="webgl-error" class="webgl-error is-hidden" role="alert">
+    <div class="webgl-error__box">
+      <div class="gift-badge">✦ 2027 ✦</div>
+      <h2>С Новым 2027 Годом, Ксюша!</h2>
+      <p>К сожалению, ваш браузер не смог запустить 3D-сцену (WebGL недоступен или отключён). Попробуйте открыть открытку в современном браузере или включить аппаратное ускорение.</p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
