@@ -18,9 +18,9 @@ import { initUI } from './ui.js';
 const CAMERA_PRESETS = [
   {
     label: 'Обзор',
-    dir: new THREE.Vector3(1.6, 8.2, 35.8).sub(new THREE.Vector3(0.0, 1.5, -0.8)).normalize(),
-    baseDist: new THREE.Vector3(1.6, 8.2, 35.8).distanceTo(new THREE.Vector3(0.0, 1.5, -0.8)),
-    target: new THREE.Vector3(0.0, 1.5, -0.8),
+    dir: new THREE.Vector3(1.5, 7.2, 30.8).sub(new THREE.Vector3(-0.1, 1.15, 0.0)).normalize(),
+    baseDist: new THREE.Vector3(1.5, 7.2, 30.8).distanceTo(new THREE.Vector3(-0.1, 1.15, 0.0)),
+    target: new THREE.Vector3(-0.1, 1.15, 0.0),
     portraitTargetYOffset: 0.3,
     portraitScale: 0.85
   },
@@ -81,6 +81,44 @@ function computePresetPose(index, aspect) {
   }
   const position = target.clone().addScaledVector(preset.dir, dist);
   return { position, target, label: preset.label, index: safeIdx };
+}
+
+const INTRO_DURATION = 3.8;
+
+function easeInOutSine(t) {
+  return -(Math.cos(Math.PI * t) - 1) * 0.5;
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function computeIntroPose(progress, aspect) {
+  const p = THREE.MathUtils.clamp(progress, 0, 1);
+  const eased = THREE.MathUtils.lerp(easeInOutSine(p), easeOutCubic(p), 0.55);
+  const landing = computePresetPose(0, aspect);
+
+  // Start gracefully behind & above the landing pose on both desktop and portrait phones
+  // (desktop glides forward ~52.8 -> 30.8; portrait glides forward ~80 -> 60)
+  const t = aspect < 1.0 ? THREE.MathUtils.clamp((1.0 - aspect) / 0.58, 0, 1) : 0;
+  const startPos = new THREE.Vector3(
+    landing.position.x - THREE.MathUtils.lerp(4.2, 2.5, t),
+    landing.position.y + THREE.MathUtils.lerp(7.2, 5.4, t),
+    landing.position.z + THREE.MathUtils.lerp(22.0, 20.0, t)
+  );
+  const startTarget = landing.target.clone().add(
+    new THREE.Vector3(0.0, THREE.MathUtils.lerp(0.8, 0.6, t), -1.0)
+  );
+
+  const pos = new THREE.Vector3().lerpVectors(startPos, landing.position, eased);
+  const target = new THREE.Vector3().lerpVectors(startTarget, landing.target, eased);
+
+  // Graceful cinematic horizontal sweep & gentle downward swoop arc
+  const arcBell = Math.sin(p * Math.PI);
+  pos.x += arcBell * (aspect < 1.0 ? 1.6 : 4.2);
+  pos.y += arcBell * 1.35;
+
+  return { position: pos, target, progress: p };
 }
 
 function toVec3(input) {
@@ -161,7 +199,7 @@ function bootstrap() {
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
   const camera = new THREE.PerspectiveCamera(getResponsiveFov(aspect), aspect, 0.25, 260);
 
-  const initialPose = computePresetPose(0, aspect);
+  const initialPose = computeIntroPose(0, aspect);
   camera.position.copy(initialPose.position);
 
   const controls = new OrbitControls(camera, canvas);
@@ -170,7 +208,7 @@ function bootstrap() {
   controls.dampingFactor = 0.055;
   controls.enablePan = false;
   controls.minDistance = 6.5;
-  controls.maxDistance = Math.max(52, Math.ceil(getFramedDistance(ISLAND_RADIUS * 2.85, aspect, 1.0) * 1.25));
+  controls.maxDistance = Math.max(58, Math.ceil(getFramedDistance(ISLAND_RADIUS * 2.85, aspect, 1.0) * 1.25));
   controls.minPolarAngle = 0.25;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.autoRotate = false;
@@ -235,6 +273,11 @@ function bootstrap() {
   atmosphere.setChimneys(village.chimneys || []);
   atmosphere.setSnowIntensity(snowMode);
   atmosphere.setGlobeVisible(false);
+  atmosphere.setIntroCloudProgress?.(0);
+
+  // Start badge & whisper hint softly hidden inside clouds; reveal cleanly during/after landing
+  ui.setBadgeVisible?.(false);
+  ui.setHintVisible?.(false);
 
   if (props.heroTreeTop) {
     villageHeartLight.position.set(
@@ -277,6 +320,64 @@ function bootstrap() {
     useComposer = false;
   }
 
+  // Cinematic cloud fly-through intro state
+  const intro = {
+    active: true,
+    manual: false,
+    warmupFrames: 0,
+    elapsed: 0,
+    progress: 0,
+    fireworkFired: false,
+    badgeShown: false,
+    hintShown: false,
+    cloudFadeActive: false,
+    cloudFadeElapsed: 0,
+    cloudFadeStart: 0,
+    cloudFadeDuration: 0.35
+  };
+
+  function applyIntroVisuals(p) {
+    atmosphere?.setIntroCloudProgress?.(p);
+
+    if (p >= 0.55 && !intro.badgeShown) {
+      intro.badgeShown = true;
+      ui.setBadgeVisible?.(true);
+    } else if (p < 0.55 && intro.manual) {
+      intro.badgeShown = false;
+      ui.setBadgeVisible?.(false);
+    }
+
+    if (p >= 0.90 && !intro.hintShown) {
+      intro.hintShown = true;
+      ui.setHintVisible?.(true);
+    } else if (p < 0.90 && intro.manual) {
+      intro.hintShown = false;
+      ui.setHintVisible?.(false);
+    }
+  }
+
+  function interruptIntro() {
+    if (!intro.active && !intro.manual) return;
+    const wasAt = intro.progress;
+    intro.active = false;
+    intro.manual = false;
+    if (wasAt < 0.99) {
+      intro.cloudFadeActive = true;
+      intro.cloudFadeElapsed = 0;
+      intro.cloudFadeStart = wasAt;
+    } else {
+      atmosphere?.setIntroCloudProgress?.(1);
+    }
+    if (!intro.badgeShown) {
+      intro.badgeShown = true;
+      ui.setBadgeVisible?.(true);
+    }
+    if (!intro.hintShown) {
+      intro.hintShown = true;
+      ui.setHintVisible?.(true);
+    }
+  }
+
   // Smooth camera transition state (used by setPreset debug helper)
   const transition = {
     active: false,
@@ -294,6 +395,7 @@ function bootstrap() {
 
   controls.addEventListener('start', () => {
     cancelTransition();
+    interruptIntro();
   });
 
   // Gift unwrapping helper (animated lid pop + golden sparkle burst + modal reveal)
@@ -381,7 +483,12 @@ function bootstrap() {
     pointerDownY = e.clientY;
     pointerDownTime = performance.now();
     activePointerId = e.pointerId;
+    if (intro.active) interruptIntro();
   });
+
+  canvas.addEventListener('wheel', () => {
+    if (intro.active) interruptIntro();
+  }, { passive: true });
 
   canvas.addEventListener('pointerup', (e) => {
     if (activePointerId !== null && e.pointerId !== activePointerId) return;
@@ -442,7 +549,7 @@ function bootstrap() {
     camera.aspect = newAspect;
     camera.updateProjectionMatrix();
 
-    controls.maxDistance = Math.max(52, Math.ceil(getFramedDistance(ISLAND_RADIUS * 2.85, newAspect, 1.0) * 1.25));
+    controls.maxDistance = Math.max(58, Math.ceil(getFramedDistance(ISLAND_RADIUS * 2.85, newAspect, 1.0) * 1.25));
 
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
@@ -502,7 +609,44 @@ function bootstrap() {
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
 
-    if (transition.active) {
+    if (intro.active && !intro.manual) {
+      if (loaderHidden) {
+        if (intro.warmupFrames < 2) {
+          intro.warmupFrames += 1;
+        } else {
+          intro.elapsed += dt;
+          intro.progress = Math.min(1, intro.elapsed / INTRO_DURATION);
+        }
+      }
+
+      const curAspect = window.innerWidth / Math.max(window.innerHeight, 1);
+      const pose = computeIntroPose(intro.progress, curAspect);
+      camera.position.copy(pose.position);
+      controls.target.copy(pose.target);
+
+      if (intro.progress >= 0.48 && !intro.fireworkFired) {
+        intro.fireworkFired = true;
+        atmosphere?.launchFirework?.();
+        musicBox.playFireworkPop();
+      }
+
+      applyIntroVisuals(intro.progress);
+
+      if (intro.progress >= 1) {
+        intro.active = false;
+        atmosphere?.setIntroCloudProgress?.(1);
+      }
+    } else if (intro.cloudFadeActive) {
+      intro.cloudFadeElapsed += dt;
+      const ft = Math.min(1, intro.cloudFadeElapsed / intro.cloudFadeDuration);
+      const pFade = THREE.MathUtils.lerp(intro.cloudFadeStart, 1, easeOutCubic(ft));
+      intro.progress = pFade;
+      atmosphere?.setIntroCloudProgress?.(pFade);
+      if (ft >= 1) {
+        intro.cloudFadeActive = false;
+        atmosphere?.setIntroCloudProgress?.(1);
+      }
+    } else if (transition.active) {
       transition.elapsed += dt;
       const t = Math.min(1, transition.elapsed / transition.duration);
       const eased = easeInOutCubic(t);
@@ -574,11 +718,60 @@ function bootstrap() {
         };
       });
     },
+    setIntroProgress(p = 0) {
+      const clamped = THREE.MathUtils.clamp(Number(p) || 0, 0, 1);
+      cancelTransition();
+      intro.active = false;
+      intro.manual = true;
+      intro.cloudFadeActive = false;
+      intro.progress = clamped;
+      intro.elapsed = clamped * INTRO_DURATION;
+
+      const curAspect = window.innerWidth / Math.max(window.innerHeight, 1);
+      const pose = computeIntroPose(clamped, curAspect);
+      camera.position.copy(pose.position);
+      controls.target.copy(pose.target);
+      controls.update();
+
+      applyIntroVisuals(clamped);
+      renderFrame();
+      return {
+        progress: clamped,
+        cameraPos: camera.position.toArray().map((n) => Number(n.toFixed(2))),
+        target: controls.target.toArray().map((n) => Number(n.toFixed(2)))
+      };
+    },
+    replayIntro() {
+      cancelTransition();
+      intro.active = true;
+      intro.manual = false;
+      intro.cloudFadeActive = false;
+      intro.warmupFrames = 0;
+      intro.elapsed = 0;
+      intro.progress = 0;
+      intro.fireworkFired = false;
+      intro.badgeShown = false;
+      intro.hintShown = false;
+
+      ui.setBadgeVisible?.(false);
+      ui.setHintVisible?.(false);
+      atmosphere?.setIntroCloudProgress?.(0);
+
+      const curAspect = window.innerWidth / Math.max(window.innerHeight, 1);
+      const pose = computeIntroPose(0, curAspect);
+      camera.position.copy(pose.position);
+      controls.target.copy(pose.target);
+      controls.update();
+      renderFrame();
+    },
     setPreset(index) {
       const curAspect = window.innerWidth / Math.max(window.innerHeight, 1);
       const pose = computePresetPose(Number(index) || 0, curAspect);
       currentPreset = pose.index;
       cancelTransition();
+      interruptIntro();
+      intro.cloudFadeActive = false;
+      atmosphere?.setIntroCloudProgress?.(1);
       controls.autoRotate = false;
       camera.position.copy(pose.position);
       controls.target.copy(pose.target);
@@ -607,6 +800,9 @@ function bootstrap() {
     },
     setCamera(pos, target) {
       cancelTransition();
+      interruptIntro();
+      intro.cloudFadeActive = false;
+      atmosphere?.setIntroCloudProgress?.(1);
       controls.autoRotate = false;
       if (pos) camera.position.copy(toVec3(pos));
       if (target) controls.target.copy(toVec3(target));

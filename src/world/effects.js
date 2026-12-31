@@ -1557,6 +1557,273 @@ function createGiftBurstSystem(glowTex, isMobile) {
   };
 }
 
+function createCloudPuffTexture(variant = 0) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Offscreen draw layer so we can feather cleanly without hard borders
+  const puffs =
+    variant === 0
+      ? [
+          // Plump storybook cumulus
+          { x: 0.50, y: 0.56, r: 0.28 },
+          { x: 0.31, y: 0.59, r: 0.21 },
+          { x: 0.69, y: 0.58, r: 0.22 },
+          { x: 0.42, y: 0.41, r: 0.21 },
+          { x: 0.59, y: 0.42, r: 0.20 },
+          { x: 0.22, y: 0.65, r: 0.14 },
+          { x: 0.79, y: 0.64, r: 0.15 },
+        ]
+      : variant === 1
+      ? [
+          // Sweeping asymmetrical flank billow
+          { x: 0.46, y: 0.55, r: 0.27 },
+          { x: 0.28, y: 0.60, r: 0.20 },
+          { x: 0.66, y: 0.52, r: 0.24 },
+          { x: 0.53, y: 0.39, r: 0.20 },
+          { x: 0.76, y: 0.62, r: 0.16 },
+          { x: 0.35, y: 0.46, r: 0.17 },
+        ]
+      : [
+          // Soft translucent misty veil
+          { x: 0.50, y: 0.52, r: 0.34 },
+          { x: 0.32, y: 0.54, r: 0.25 },
+          { x: 0.68, y: 0.54, r: 0.25 },
+          { x: 0.50, y: 0.40, r: 0.22 },
+        ];
+
+  const isVeil = variant === 2;
+
+  // 1. Rich twilight-indigo sculpted underside base
+  for (const p of puffs) {
+    const cx = p.x * size;
+    const cy = (p.y + 0.055) * size;
+    const rad = p.r * size;
+    const g = ctx.createRadialGradient(cx, cy, rad * 0.08, cx, cy, rad);
+    g.addColorStop(0.0, isVeil ? 'rgba(26, 46, 86, 0.84)' : 'rgba(16, 30, 62, 0.98)');
+    g.addColorStop(0.60, isVeil ? 'rgba(22, 38, 74, 0.46)' : 'rgba(20, 36, 72, 0.78)');
+    g.addColorStop(1.0, 'rgba(18, 32, 66, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. Crisp frosty slate-blue mid body
+  for (const p of puffs) {
+    const cx = p.x * size;
+    const cy = (p.y - 0.015) * size;
+    const rad = p.r * size * 0.94;
+    const g = ctx.createRadialGradient(cx, cy - rad * 0.18, rad * 0.06, cx, cy, rad);
+    g.addColorStop(0.0, isVeil ? 'rgba(128, 162, 212, 0.74)' : 'rgba(92, 132, 188, 0.96)');
+    g.addColorStop(0.56, isVeil ? 'rgba(94, 130, 182, 0.38)' : 'rgba(68, 102, 152, 0.70)');
+    g.addColorStop(1.0, 'rgba(48, 74, 120, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3. Luminous pale moonlit-cream upper rim highlight for billow definition
+  for (const p of puffs) {
+    const cx = p.x * size;
+    const cy = (p.y - 0.072) * size;
+    const rad = p.r * size * 0.68;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0.0, isVeil ? 'rgba(232, 242, 255, 0.56)' : 'rgba(236, 244, 255, 0.90)');
+    g.addColorStop(0.50, isVeil ? 'rgba(190, 214, 246, 0.24)' : 'rgba(186, 212, 248, 0.46)');
+    g.addColorStop(1.0, 'rgba(160, 190, 232, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 4. Soft feathered radial outer alpha mask (zero hard/square edges)
+  ctx.globalCompositeOperation = 'destination-in';
+  const mask = ctx.createRadialGradient(size / 2, size / 2, size * 0.16, size / 2, size / 2, size * 0.49);
+  mask.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  mask.addColorStop(0.72, 'rgba(255, 255, 255, 0.88)');
+  mask.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = mask;
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function createIntroClouds(isMobile) {
+  const introCloudsGroup = new THREE.Group();
+  introCloudsGroup.name = 'intro-clouds';
+  introCloudsGroup.renderOrder = 8;
+
+  const textures = [
+    createCloudPuffTexture(0),
+    createCloudPuffTexture(1),
+    createCloudPuffTexture(2),
+  ];
+
+  // Compact parting cloud corridor between intro start (z≈49, y≈13.8) and landing (z≈26.8, y≈6.2).
+  // Lean count: 20 sprites desktop, 12 sprites mobile.
+  const desktopSpecs = [
+    // Soft opening misty veil (clears swiftly between p = 0.0 and 0.46)
+    { x: -3.2, y: 12.6, z: 42.5, sx: 24, sy: 15, px: -12, py: 4.5, pz: -3, op: 0.72, v: 2, role: 'veil', tint: '#d4e2fa' },
+    { x:  1.2, y: 11.8, z: 40.5, sx: 22, sy: 14, px:  13, py: 3.5, pz: -3, op: 0.64, v: 2, role: 'veil', tint: '#c5d7f5' },
+
+    // Near foreground billowing walls (part wide dramatically as camera emerges)
+    { x: -12.5, y: 12.8, z: 44.5, sx: 24, sy: 15, px: -22, py: 2.0, pz: 4, op: 0.94, v: 0, role: 'wall', tint: '#d2e0fa' },
+    { x:  10.8, y: 12.4, z: 43.8, sx: 25, sy: 16, px:  22, py: 2.2, pz: 4, op: 0.92, v: 1, role: 'wall', tint: '#cfe0fa' },
+    { x:  -2.2, y: 19.6, z: 43.2, sx: 26, sy: 14, px:  -6, py: 15,  pz: 3, op: 0.90, v: 0, role: 'arch', tint: '#dce8ff' },
+    { x:  -2.6, y:  5.8, z: 42.8, sx: 26, sy: 12, px:  -5, py: -11, pz: 3, op: 0.86, v: 1, role: 'floor', tint: '#9eb7db' },
+
+    // Mid corridor parting curtains (z ≈ 33..39)
+    { x: -11.8, y: 10.6, z: 38.2, sx: 23, sy: 14, px: -21, py: 1.5, pz: 2, op: 0.90, v: 1, role: 'wall', tint: '#cadbf7' },
+    { x:  11.4, y: 10.2, z: 37.5, sx: 23, sy: 14, px:  21, py: 1.8, pz: 2, op: 0.88, v: 0, role: 'wall', tint: '#c9daf7' },
+    { x:  -8.2, y: 16.5, z: 36.8, sx: 21, sy: 12, px: -14, py: 13,  pz: 2, op: 0.82, v: 0, role: 'arch', tint: '#dbe7ff' },
+    { x:   7.6, y: 16.2, z: 36.2, sx: 21, sy: 12, px:  14, py: 13,  pz: 2, op: 0.80, v: 1, role: 'arch', tint: '#dbe7ff' },
+    { x:   3.8, y:  5.6, z: 37.2, sx: 22, sy: 11, px:   9, py: -11, pz: 2, op: 0.78, v: 0, role: 'floor', tint: '#95b0d6' },
+
+    // Inner storybook framing clouds (z ≈ 28..33, linger softly as you enter village)
+    { x: -12.6, y:  8.6, z: 32.8, sx: 21, sy: 13, px: -18, py: 1.0, pz: -1, op: 0.82, v: 0, role: 'wall', tint: '#c7d9f6' },
+    { x:  12.4, y:  8.4, z: 32.2, sx: 21, sy: 13, px:  18, py: 1.2, pz: -1, op: 0.82, v: 1, role: 'wall', tint: '#c7d9f6' },
+    { x:  -6.8, y: 14.8, z: 31.6, sx: 18, sy: 11, px: -13, py: 11,  pz: -1, op: 0.72, v: 1, role: 'arch', tint: '#d9e6ff' },
+    { x:   6.8, y: 14.5, z: 31.0, sx: 18, sy: 11, px:  13, py: 11,  pz: -1, op: 0.70, v: 0, role: 'arch', tint: '#d9e6ff' },
+    { x: -10.8, y:  5.2, z: 29.8, sx: 17, sy: 10, px: -15, py: -6,  pz: -2, op: 0.66, v: 1, role: 'floor', tint: '#a5bddf' },
+    { x:  11.0, y:  5.0, z: 29.4, sx: 17, sy: 10, px:  15, py: -6,  pz: -2, op: 0.66, v: 0, role: 'floor', tint: '#a5bddf' },
+
+    // Far subtle outer wisps framing the village approach (z ≈ 22..26)
+    { x: -15.2, y:  9.8, z: 25.0, sx: 19, sy: 12, px: -16, py: 2.5, pz: -2, op: 0.56, v: 2, role: 'edge', tint: '#bad0ee' },
+    { x:  15.6, y:  9.4, z: 24.4, sx: 19, sy: 12, px:  16, py: 2.5, pz: -2, op: 0.56, v: 2, role: 'edge', tint: '#bad0ee' },
+    { x:   0.2, y: 16.0, z: 23.8, sx: 22, sy: 11, px:   2, py: 11,  pz: -2, op: 0.52, v: 2, role: 'edge', tint: '#cedff8' },
+  ];
+
+  const mobileSpecs = [
+    // 1 soft opening veil
+    { x:  -0.8, y: 12.2, z: 42.0, sx: 27, sy: 17, px:  -9, py:  5.0, pz: -3, op: 0.66, v: 2, role: 'veil', tint: '#d0dff8' },
+    // Near parting walls + arch + floor
+    { x: -11.5, y: 12.8, z: 44.5, sx: 25, sy: 16, px: -22, py:  2.2, pz:  4, op: 0.92, v: 0, role: 'wall', tint: '#d2e0fa' },
+    { x:  11.0, y: 12.4, z: 43.8, sx: 25, sy: 16, px:  22, py:  2.2, pz:  4, op: 0.90, v: 1, role: 'wall', tint: '#cfe0fa' },
+    { x:  -0.5, y: 20.0, z: 43.0, sx: 27, sy: 15, px:   0, py: 15.0, pz:  3, op: 0.88, v: 0, role: 'arch', tint: '#dce8ff' },
+    { x:   0.0, y:  5.6, z: 42.6, sx: 27, sy: 12, px:   0, py: -11,  pz:  3, op: 0.84, v: 1, role: 'floor', tint: '#9cb6da' },
+    // Mid corridor curtains
+    { x: -11.8, y: 10.2, z: 37.6, sx: 24, sy: 15, px: -21, py:  1.5, pz:  2, op: 0.88, v: 1, role: 'wall', tint: '#cadbf7' },
+    { x:  11.8, y: 10.0, z: 37.0, sx: 24, sy: 15, px:  21, py:  1.5, pz:  2, op: 0.86, v: 0, role: 'wall', tint: '#c9daf7' },
+    { x:   0.0, y: 17.0, z: 36.2, sx: 24, sy: 13, px:   2, py: 13.0, pz:  2, op: 0.78, v: 1, role: 'arch', tint: '#dbe7ff' },
+    // Inner approach wisps
+    { x: -12.6, y:  8.4, z: 31.8, sx: 22, sy: 14, px: -18, py:  1.0, pz: -1, op: 0.78, v: 0, role: 'wall', tint: '#c7d9f6' },
+    { x:  12.6, y:  8.2, z: 31.2, sx: 22, sy: 14, px:  18, py:  1.0, pz: -1, op: 0.78, v: 1, role: 'wall', tint: '#c7d9f6' },
+    { x: -10.5, y:  5.0, z: 29.0, sx: 18, sy: 11, px: -15, py: -6.0, pz: -2, op: 0.62, v: 2, role: 'edge', tint: '#a5bddf' },
+    { x:  10.8, y:  4.9, z: 28.6, sx: 18, sy: 11, px:  15, py: -6.0, pz: -2, op: 0.62, v: 2, role: 'edge', tint: '#a5bddf' },
+  ];
+
+  const specs = isMobile ? mobileSpecs : desktopSpecs;
+  const items = specs.map((s, idx) => {
+    const mat = new THREE.SpriteMaterial({
+      map: textures[s.v],
+      color: new THREE.Color(s.tint),
+      transparent: true,
+      opacity: s.op,
+      depthWrite: false,
+      fog: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(s.x, s.y, s.z);
+    sprite.scale.set(s.sx, s.sy, 1);
+    sprite.material.rotation = (idx % 2 === 0 ? 1 : -1) * (0.04 + (idx % 3) * 0.03);
+    sprite.renderOrder = s.role === 'veil' ? 9 : 8;
+    introCloudsGroup.add(sprite);
+
+    return {
+      sprite,
+      mat,
+      spec: s,
+      phase: idx * 1.13 + 0.4,
+      baseRot: sprite.material.rotation,
+    };
+  });
+
+  let progress = 0;
+  let lastElapsed = 0;
+
+  function applyLayout(elapsed = 0) {
+    const p = progress;
+    if (p >= 0.99) {
+      introCloudsGroup.visible = false;
+      return;
+    }
+    introCloudsGroup.visible = true;
+
+    // Auto-adapt corridor depth & vertical spread on portrait screens (e.g. 390×844)
+    // so the camera starts genuinely nestled inside clouds instead of behind them.
+    const aspect =
+      typeof window !== 'undefined' && window.innerHeight > 0
+        ? window.innerWidth / window.innerHeight
+        : 1.77;
+    const portraitT = THREE.MathUtils.clamp((1.0 - aspect) / 0.58, 0, 1);
+    const zShift = portraitT * 24.5;
+    const ySpread = 1.0 + portraitT * 0.32;
+    const flankScale = 1.2 + portraitT * 0.25;
+
+    const partEase = 1.0 - Math.pow(1.0 - p, 2.25);
+    const expandEase = 1.0 + p * 0.36;
+    const veilFade = smoothstep(0.46, 0.0, p);
+    const wallFade = smoothstep(0.98, 0.42, p);
+    const edgeFade = smoothstep(0.96, 0.26, p);
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const s = it.spec;
+      const driftX = Math.sin(elapsed * 0.35 + it.phase) * 0.45;
+      const driftY = Math.cos(elapsed * 0.28 + it.phase * 1.3) * 0.28;
+
+      // Extra lower pillow coverage on portrait mobile so there's zero dark gap below the village
+      const floorDrop = s.role === 'floor' ? -portraitT * 3.8 : 0;
+
+      it.sprite.position.set(
+        s.x + s.px * partEase + driftX,
+        (s.y - 10.0) * ySpread + 10.0 + floorDrop + s.py * partEase + driftY,
+        s.z + zShift + s.pz * partEase
+      );
+
+      const scaleMult =
+        s.role === 'veil'
+          ? (1.0 + portraitT * 0.22) * (1.0 + p * 0.65)
+          : flankScale * expandEase;
+      it.sprite.scale.set(s.sx * scaleMult, s.sy * scaleMult, 1);
+      it.mat.rotation = it.baseRot + Math.sin(elapsed * 0.2 + it.phase) * 0.035;
+
+      const fade = s.role === 'veil' ? veilFade : s.role === 'edge' ? edgeFade : wallFade;
+      it.mat.opacity = Math.min(1.0, s.op * fade * 1.05);
+    }
+  }
+
+  applyLayout(0);
+
+  return {
+    group: introCloudsGroup,
+    setProgress(p) {
+      progress = THREE.MathUtils.clamp(Number.isFinite(p) ? p : 0, 0, 1);
+      applyLayout(lastElapsed);
+    },
+    update(elapsed) {
+      lastElapsed = elapsed;
+      if (!introCloudsGroup.visible) return;
+      applyLayout(elapsed);
+    },
+  };
+}
+
 function createSnowGlobeDome() {
   const domeGroup = new THREE.Group();
   domeGroup.name = 'crystal-snow-globe-dome';
@@ -1815,6 +2082,10 @@ export function createAtmosphere(scene, textures = {}, options = {}) {
   const dome = createSnowGlobeDome();
   group.add(dome.group);
 
+  // 10. Stylized Moonlit Intro Cloud Fly-Through Corridor (auto-hides when p >= 0.99)
+  const introClouds = createIntroClouds(isMobile);
+  group.add(introClouds.group);
+
   // Snow intensity state (1.0 gentle default, 2.0 heavy snowfall)
   let targetSnowMultiplier = 1.0;
   let currentSnowMultiplier = 1.0;
@@ -1855,6 +2126,9 @@ export function createAtmosphere(scene, textures = {}, options = {}) {
     isGlobeVisible() {
       return dome.isVisible();
     },
+    setIntroCloudProgress(p) {
+      introClouds.setProgress(p);
+    },
     update(elapsed, dt) {
       const safeDt = Math.min(Math.max(dt || 0.016, 0), 0.1);
 
@@ -1894,6 +2168,7 @@ export function createAtmosphere(scene, textures = {}, options = {}) {
       fireworks.update(elapsed, safeDt);
       giftBursts.update(elapsed, safeDt);
       dome.update(elapsed, safeDt);
+      introClouds.update(elapsed);
     },
   };
 }

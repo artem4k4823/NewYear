@@ -74,6 +74,21 @@ export function initUI(gifts = [], callbacks = {}) {
     }
   }
 
+  function setHintVisible(visible) {
+    if (!el.giftHint) return;
+    const show = Boolean(visible) && !hintHidden;
+    el.giftHint.classList.toggle('is-hidden', !show);
+    el.giftHint.setAttribute('aria-hidden', String(!show));
+  }
+
+  function setBadgeVisible(visible) {
+    if (!el.cornerBadge) return;
+    const show = Boolean(visible);
+    el.cornerBadge.classList.toggle('is-visible', show);
+    el.cornerBadge.classList.toggle('is-hidden', !show);
+    el.cornerBadge.setAttribute('aria-hidden', String(!show));
+  }
+
   function hideLoader() {
     if (!el.loader) return;
     el.loader.classList.add('is-hidden');
@@ -201,6 +216,8 @@ export function initUI(gifts = [], callbacks = {}) {
     openGift,
     closeGift,
     hideGiftHint,
+    setHintVisible,
+    setBadgeVisible,
     isGiftModalOpen: () => modalOpen,
     getOpenedCount: () => openedSet.size,
     getCurrentGiftIndex: () => currentIndex
